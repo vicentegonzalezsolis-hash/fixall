@@ -125,15 +125,6 @@ export default function NuevaOTPage() {
         .single();
       if (ote) throw ote;
 
-      // Enviar WhatsApp si hay número
-      if (clienteWA) {
-        await fetch("/api/whatsapp/presupuesto", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ otId: ot.id }),
-        });
-      }
-
       router.push(`/ot/${ot.id}?nuevo=true`);
     } catch (err: unknown) {
       setError((err as Error).message ?? "Error al crear la OT");

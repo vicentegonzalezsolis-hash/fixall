@@ -53,6 +53,7 @@ export interface OrdenTrabajo {
   link_token: string;
   aprobado_por_cliente: boolean;
   aprobado_at: string | null;
+  rechazado_at: string | null;
   created_at: string;
   updated_at: string;
   vehiculo?: Vehiculo;
