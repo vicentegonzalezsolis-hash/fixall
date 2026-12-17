@@ -30,7 +30,8 @@ export async function updateSession(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   const publicRoutes = ["/login", "/auth/callback"];
-  const isPublicPresupuesto = pathname.startsWith("/p/");
+  const isPublicPresupuesto =
+    pathname.startsWith("/p/") || pathname.startsWith("/api/presupuesto/");
 
   if (!user && !publicRoutes.includes(pathname) && !isPublicPresupuesto) {
     const url = request.nextUrl.clone();

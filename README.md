@@ -7,7 +7,7 @@ PWA mobile-first para talleres de reparación en Chile.
 - **Supabase** (Auth + PostgreSQL + Storage + Realtime)
 - **Tailwind CSS** con diseño dark custom
 - **TypeScript** estricto
-- **Twilio** (WhatsApp API)
+- **WhatsApp** vía links `wa.me` (sin API, el mecánico aprieta Enviar)
 
 ## Setup rápido
 
@@ -23,9 +23,11 @@ cp .env.local.example .env.local
 ```
 
 ### 3. Base de datos Supabase
-En el SQL Editor de Supabase ejecuta el archivo:
+En el SQL Editor de Supabase ejecuta los archivos en orden:
 ```
 supabase/migrations/001_initial_schema.sql
+supabase/migrations/002_fotos_por_etapa.sql
+supabase/migrations/003_cerrar_lectura_publica.sql
 ```
 
 ### 4. Configurar Supabase Auth
@@ -55,9 +57,7 @@ app/
   perfil/          → Config del taller
   p/[token]/       → Presupuesto público para el cliente (sin auth)
   api/
-    whatsapp/
-      presupuesto/ → Envía link por WhatsApp al crear OT
-      listo/       → Avisa cuando el vehículo está listo
+    presupuesto/[token]/ → El cliente aprueba o rechaza (servidor, por token)
 
 components/
   OTCard.tsx       → Card de OT en lista
@@ -68,7 +68,7 @@ components/
 
 lib/
   supabase/        → Clientes (browser, server, middleware)
-  twilio/          → sendWhatsApp helper
+  whatsapp.ts      → Links wa.me y textos de los mensajes
 
 types/
   database.ts      → Tipos TypeScript de todas las tablas
@@ -78,12 +78,12 @@ types/
 1. Taller crea OT → autocompletado de patente → formulario vehículo/cliente
 2. Agrega trabajos y repuestos → totales con IVA calculados automáticamente
 3. Sube fotos de diagnóstico
-4. Sistema envía WhatsApp al cliente con link `/p/[token]`
-5. Cliente ve presupuesto público: fotos, desglose, total → aprueba/rechaza
-6. Taller ve aprobación en tiempo real (Supabase Realtime)
-7. Al marcar "Listo" → WhatsApp de retiro al cliente
+4. Botón "Enviar presupuesto por WhatsApp" abre WhatsApp con el link `/p/[token]`
+5. Cliente ve presupuesto público: fotos, desglose, total → aprueba/rechaza (se guarda en la OT)
+6. Taller ve "Aprobado" o "Rechazado" en la OT
+7. Con la OT en "Listo" → botón para avisar el retiro por WhatsApp
 8. Cierra OT y documenta con fotos de salida
 
-## WhatsApp (Twilio)
-Usa Twilio Sandbox para desarrollo. En producción necesitas número aprobado.
-Documentación: https://www.twilio.com/docs/whatsapp/quickstart
+## Seguridad
+- Nunca subas `.env.local` (está en `.gitignore`).
+- La página pública `/p/[token]` y la aprobación leen y escriben en el servidor con service role, filtrando por token. Las tablas no tienen lectura pública.

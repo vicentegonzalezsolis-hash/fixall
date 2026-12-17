@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/client";
 import EstadoBadge from "@/components/EstadoBadge";
 import FotoGrid from "@/components/FotoGrid";
 import FotoUploader from "@/components/FotoUploader";
+import { waLink, mensajePresupuesto, mensajeListo } from "@/lib/whatsapp";
 import { OrdenTrabajo, Taller, ItemOT, FotoOT, EstadoOT, TipoItem, Inventario } from "@/types/database";
 
 function formatCLP(n: number) {
@@ -52,6 +53,17 @@ export default function OTDetailClient({ ot: initialOt, taller }: { ot: OrdenTra
     (typeof process !== "undefined" && process.env.NEXT_PUBLIC_APP_URL) ||
     window.location.origin;
   const presupuestoUrl = `${appBase}/p/${ot.link_token}`;
+
+  // WhatsApp al cliente vía wa.me (el mecánico aprieta "Enviar" en su WhatsApp)
+  const clienteWA = ot.vehiculo?.cliente_whatsapp ?? "";
+  const patente = ot.vehiculo?.patente ?? "";
+  const waPresupuesto = clienteWA
+    ? waLink(clienteWA, mensajePresupuesto(taller.nombre, patente, ot.numero_ot, presupuestoUrl))
+    : null;
+  const direccionTaller = [taller.direccion, taller.comuna].filter(Boolean).join(", ");
+  const waListo = clienteWA
+    ? waLink(clienteWA, mensajeListo(taller.nombre, patente, ot.numero_ot, direccionTaller))
+    : null;
 
   // Buscar en inventario cuando tipo = repuesto y hay texto
   useEffect(() => {
@@ -99,13 +111,6 @@ export default function OTDetailClient({ ot: initialOt, taller }: { ot: OrdenTra
     setLoading(true);
     await supabase.from("ordenes_trabajo").update({ estado }).eq("id", ot.id);
     setOt(prev => ({ ...prev, estado }));
-    if (estado === "listo" && ot.vehiculo?.cliente_whatsapp) {
-      await fetch("/api/whatsapp/listo", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ otId: ot.id }),
-      });
-    }
     setLoading(false);
   }
 
@@ -240,9 +245,11 @@ export default function OTDetailClient({ ot: initialOt, taller }: { ot: OrdenTra
         <div className="card">
           <div className="flex items-center justify-between mb-3">
             <p className="text-xs font-semibold text-text-secondary uppercase tracking-wide">Presupuesto cliente</p>
-            {ot.aprobado_por_cliente && (
+            {ot.aprobado_por_cliente ? (
               <span className="text-xs font-bold" style={{ color: "#10B981" }}>✓ Aprobado</span>
-            )}
+            ) : ot.rechazado_at ? (
+              <span className="text-xs font-bold" style={{ color: "#EF4444" }}>✗ Rechazado</span>
+            ) : null}
           </div>
           <div className="flex gap-2">
             <div
@@ -259,6 +266,32 @@ export default function OTDetailClient({ ot: initialOt, taller }: { ot: OrdenTra
               Compartir
             </button>
           </div>
+          {waPresupuesto ? (
+            <a
+              href={waPresupuesto}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-3 flex items-center justify-center w-full py-3 rounded-xl text-sm font-bold"
+              style={{ background: "rgba(37,211,102,0.12)", color: "#25D366", border: "1px solid rgba(37,211,102,0.25)" }}
+            >
+              Enviar presupuesto por WhatsApp
+            </a>
+          ) : (
+            <p className="mt-3 text-xs" style={{ color: "#555555" }}>
+              El cliente no tiene WhatsApp registrado. Usa &quot;Compartir&quot;.
+            </p>
+          )}
+          {ot.estado === "listo" && waListo && (
+            <a
+              href={waListo}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-2 flex items-center justify-center w-full py-3 rounded-xl text-sm font-bold text-white"
+              style={{ background: "#25D366" }}
+            >
+              Avisar que está listo por WhatsApp
+            </a>
+          )}
         </div>
 
         {/* Items */}

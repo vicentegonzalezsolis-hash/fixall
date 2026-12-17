@@ -1,8 +1,7 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import Image from "next/image";
-import { createClient } from "@/lib/supabase/client";
 import { OrdenTrabajo, Taller, ItemOT, FotoOT } from "@/types/database";
 
 function formatCLP(n: number) {
@@ -15,46 +14,38 @@ type Props = {
 };
 
 export default function PresupuestoClient({ ot: initialOt, taller }: Props) {
-  const supabase = createClient();
   const [ot, setOt] = useState(initialOt);
   const [confirming, setConfirming] = useState<"aprobar" | "rechazar" | null>(null);
   const [done, setDone] = useState<"aprobado" | "rechazado" | null>(
-    initialOt.aprobado_por_cliente ? "aprobado" : null
+    initialOt.aprobado_por_cliente ? "aprobado" : initialOt.rechazado_at ? "rechazado" : null
   );
+  const [enviando, setEnviando] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [lightbox, setLightbox] = useState<string | null>(null);
 
   const fotosRecepcion = ot.fotos.filter(f => f.tipo === "recepcion");
   const trabajos = ot.items.filter(i => i.tipo === "trabajo");
   const repuestos = ot.items.filter(i => i.tipo === "repuesto");
 
-  // Realtime: escuchar aprobación
-  useEffect(() => {
-    const channel = supabase
-      .channel(`ot-${ot.id}`)
-      .on("postgres_changes", {
-        event: "UPDATE",
-        schema: "public",
-        table: "ordenes_trabajo",
-        filter: `id=eq.${ot.id}`,
-      }, (payload) => {
-        setOt(prev => ({ ...prev, ...payload.new }));
-        if (payload.new.aprobado_por_cliente) setDone("aprobado");
-      })
-      .subscribe();
-    return () => { supabase.removeChannel(channel); };
-  }, [ot.id]);
-
   async function handleAprobacion(aprobado: boolean) {
     setConfirming(null);
-    await supabase
-      .from("ordenes_trabajo")
-      .update({
-        aprobado_por_cliente: aprobado,
-        aprobado_at: aprobado ? new Date().toISOString() : null,
-      })
-      .eq("id", ot.id);
-    setDone(aprobado ? "aprobado" : "rechazado");
-    setOt(prev => ({ ...prev, aprobado_por_cliente: aprobado }));
+    setEnviando(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/presupuesto/${ot.link_token}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ accion: aprobado ? "aprobar" : "rechazar" }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error ?? "No se pudo guardar tu respuesta");
+      setDone(aprobado ? "aprobado" : "rechazado");
+      setOt(prev => ({ ...prev, aprobado_por_cliente: aprobado }));
+    } catch (e) {
+      setError((e as Error).message + ". Intenta de nuevo o escríbele al taller.");
+    } finally {
+      setEnviando(false);
+    }
   }
 
   const waLink = `https://wa.me/${taller.whatsapp.replace(/[^0-9]/g, "")}?text=${encodeURIComponent(
@@ -182,18 +173,21 @@ export default function PresupuestoClient({ ot: initialOt, taller }: Props) {
         ) : (
           <div className="space-y-3">
             <p className="text-center text-sm text-text-secondary">¿Apruebas este presupuesto?</p>
+            {error && <p className="text-center text-sm text-danger">{error}</p>}
             <div className="flex gap-3">
               <button
                 onClick={() => setConfirming("rechazar")}
+                disabled={enviando}
                 className="flex-1 py-3.5 rounded-xl border border-danger/30 text-danger font-semibold text-sm active:scale-95 transition-transform"
               >
                 Rechazar
               </button>
               <button
                 onClick={() => setConfirming("aprobar")}
+                disabled={enviando}
                 className="flex-1 py-3.5 rounded-xl bg-success text-white font-bold text-sm active:scale-95 transition-transform"
               >
-                ✓ Aprobar
+                {enviando ? "Enviando…" : "✓ Aprobar"}
               </button>
             </div>
           </div>
